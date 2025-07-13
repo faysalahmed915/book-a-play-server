@@ -33,29 +33,65 @@ admin.initializeApp({
 
 
 
-
-
 async function run() {
   try {
-    // Connect the client to the server	(optional starting in v4.7)
-    // await client.connect();
+    const UsersCollection = client.db('BookaPlayDB').collection('users');
 
-    const UsersCollection = client.db('bookaplayDB').collection('users')
+    // ✅ GET /api/users
+    app.get('/api/users', async (req, res) => {
+      try {
+        const users = await UsersCollection.find().toArray();
+        res.status(200).json(users);
+      } catch (error) {
+        console.error("Error fetching users:", error);
+        res.status(500).json({ message: "Server error" });
+      }
+    });
 
+    // ✅ POST /api/users
+    app.post('/api/users', async (req, res) => {
+      try {
+        const user = req.body;
 
-   
+        if (!user.name || !user.email || !user.photo) {
+          return res.status(400).json({ message: "Missing required fields" });
+        }
 
-    // Send a ping to confirm a successful connection
+        const existingUser = await UsersCollection.findOne({ email: user.email });
+
+        if (existingUser) {
+          return res.status(409).json({
+            message: "User already exists",
+            inserted: false,
+            user: existingUser,
+          });
+        }
+
+        const result = await UsersCollection.insertOne(user);
+
+        if (result.insertedId) {
+          res.status(201).json({
+            message: "User registered successfully",
+            inserted: true,
+            userId: result.insertedId,
+          });
+        } else {
+          res.status(500).json({ message: "User insertion failed" });
+        }
+      } catch (error) {
+        console.error("Error registering user:", error);
+        res.status(500).json({ message: "Internal Server Error" });
+      }
+    });
+
+    // ✅ Optional: Confirm DB connection
     await client.db("admin").command({ ping: 1 });
     console.log("Pinged your deployment. You successfully connected to MongoDB!");
-
-
-
   } finally {
-    // Ensures that the client will close when you finish/error
-    // await client.close();
+    // await client.close(); // keep commented if using persistent server
   }
 }
+
 run().catch(console.dir);
 
 
@@ -79,6 +115,7 @@ app.get('/', (req, res) => {
 // })
 
 
+// Start the server
 app.listen(port, () => {
   console.log(`Example app listening on port ${port}`)
 })
