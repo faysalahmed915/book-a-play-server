@@ -37,6 +37,20 @@ async function run() {
   try {
     const UsersCollection = client.db('BookaPlayDB').collection('users');
 
+
+
+    // GET /api/users/role?email=user@example.com
+    app.get('/api/users/role', async (req, res) => {
+      const email = req.query.email
+      if (!email) return res.status(400).json({ role: null })
+
+      const user = await UsersCollection.findOne({ email })
+      if (!user) return res.status(404).json({ role: null })
+
+      res.json({ role: user.role })
+    })
+
+
     // ✅ GET /api/users
     app.get('/api/users', async (req, res) => {
       try {
@@ -48,26 +62,51 @@ async function run() {
       }
     });
 
-    // ✅ POST /api/users
+
+
     app.post('/api/users', async (req, res) => {
       try {
         const user = req.body;
 
-        if (!user.name || !user.email || !user.photo) {
+        if (!user.email) {
           return res.status(400).json({ message: "Missing required fields" });
         }
+
+        const now = new Date().toISOString();
 
         const existingUser = await UsersCollection.findOne({ email: user.email });
 
         if (existingUser) {
-          return res.status(409).json({
-            message: "User already exists",
+          const now = new Date().toISOString();
+
+          // Update last_logged_in and push to login_history
+          await UsersCollection.updateOne(
+            { email: user.email },
+            {
+              $set: { last_logged_in: now },
+              $push: { login_history: now }
+            }
+          );
+
+          return res.status(200).json({
+            message: "User already exists. Login time updated.",
             inserted: false,
             user: existingUser,
           });
         }
 
-        const result = await UsersCollection.insertOne(user);
+        // New user data with defaults
+        const newUser = {
+          name: user.name || "",           // fallback to empty name if not provided
+          email: user.email,
+          photo: user.photo || "",         // fallback to empty photo
+          role: user.role || "user",
+          created_at: now,
+          last_logged_in: now,
+          login_history: [now],
+        };
+
+        const result = await UsersCollection.insertOne(newUser); // ✅ fixed line
 
         if (result.insertedId) {
           res.status(201).json({
@@ -83,6 +122,71 @@ async function run() {
         res.status(500).json({ message: "Internal Server Error" });
       }
     });
+
+
+
+    // PATCH /api/users/:id/role/:role
+    app.patch('/api/users/:id/role/:role', async (req, res) => {
+      try {
+        const userId = req.params.id;
+        const newRole = req.params.role;
+
+        const validRoles = ["user", "member", "admin"];
+        if (!validRoles.includes(newRole)) {
+          return res.status(400).json({ message: "Invalid role" });
+        }
+
+        const user = await UsersCollection.findOne({ _id: new ObjectId(userId) });
+
+        if (!user) {
+          return res.status(404).json({ message: "User not found" });
+        }
+
+        if (user.role === newRole) {
+          return res.status(400).json({ message: "User already has role: " + newRole });
+        }
+
+        // Build dynamic timestamp field based on new role
+        const timestampField =
+          newRole === "admin" ? "admin_at" :
+            newRole === "member" ? "member_at" :
+              null;
+
+        const updateDoc = {
+          role: newRole,
+        };
+
+        if (timestampField) {
+          updateDoc[timestampField] = new Date().toISOString();
+        }
+
+        const result = await UsersCollection.updateOne(
+          { _id: new ObjectId(userId) },
+          { $set: updateDoc }
+        );
+
+        if (result.modifiedCount > 0) {
+          res.status(200).json({
+            message: `Role updated to ${newRole}`,
+            timestamp_field: timestampField,
+            time_set: updateDoc[timestampField] || null,
+          });
+        } else {
+          res.status(500).json({ message: "Role update failed" });
+        }
+
+      } catch (error) {
+        console.error("Error updating role:", error);
+        res.status(500).json({ message: "Internal Server Error" });
+      }
+    });
+
+
+
+
+
+
+
 
     // ✅ Optional: Confirm DB connection
     await client.db("admin").command({ ping: 1 });
@@ -119,3 +223,16 @@ app.get('/', (req, res) => {
 app.listen(port, () => {
   console.log(`Example app listening on port ${port}`)
 })
+
+
+
+
+// const updateUserRole = async (userId, role) => {
+//   try {
+//     const res = await axios.patch(`/api/users/${userId}/role/${role}`);
+//     Swal.fire("Success", res.data.message, "success");
+//   } catch (err) {
+//     console.error(err);
+//     Swal.fire("Error", "Could not update user role", "error");
+//   }
+// };
