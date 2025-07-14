@@ -36,6 +36,8 @@ admin.initializeApp({
 async function run() {
   try {
     const UsersCollection = client.db('BookaPlayDB').collection('users');
+    const CourtCollection = client.db('BookaPlayDB').collection('courts');
+    const BookingCollection = client.db('BookaPlayDB').collection('bookings');
 
 
 
@@ -206,6 +208,62 @@ async function run() {
         res.status(500).json({ message: 'Internal Server Error' });
       }
     });
+
+
+
+
+    // GET /api/courts
+    app.get('/api/courts', async (req, res) => {
+      try {
+        const courts = await CourtCollection.find().toArray();
+        res.status(200).json(courts);
+      } catch (error) {
+        console.error("Error fetching courts:", error);
+        res.status(500).json({ message: "Server error" });
+      }
+    });
+
+
+
+
+    app.post('/api/courts', async (req, res) => {
+      try {
+        const court = req.body;
+
+        // Basic validation - adjust according to your courtData schema
+        // if (
+        //   !court.name ||
+        //   !court.type ||
+        //   !court.pricePerSlot ||
+        //   !Array.isArray(court.slots) ||
+        //   court.slots.length === 0
+        // ) {
+        //   return res.status(400).json({ message: 'Missing required court fields' });
+        // }
+console.log(court);
+        // Insert into MongoDB
+        const result = await CourtCollection.insertOne(court);
+
+        if (result.insertedId) {
+          res.status(201).json({
+            message: 'Court added successfully',
+            courtId: result.insertedId,
+          });
+        } else {
+          res.status(500).json({ message: 'Failed to add court' });
+        }
+      } catch (error) {
+        console.error('Error adding court:', error);
+        res.status(500).json({ message: 'Internal Server Error' });
+      }
+    });
+
+
+
+
+
+
+
 
 
 
