@@ -39,17 +39,6 @@ async function run() {
 
 
 
-    // GET /api/users/role?email=user@example.com
-    app.get('/api/users/role', async (req, res) => {
-      const email = req.query.email
-      if (!email) return res.status(400).json({ role: null })
-
-      const user = await UsersCollection.findOne({ email })
-      if (!user) return res.status(404).json({ role: null })
-
-      res.json({ role: user.role })
-    })
-
 
     // ✅ GET /api/users
     app.get('/api/users', async (req, res) => {
@@ -62,7 +51,16 @@ async function run() {
       }
     });
 
+    // GET /api/users/role?email=user@example.com
+    app.get('/api/users/role', async (req, res) => {
+      const email = req.query.email
+      if (!email) return res.status(400).json({ role: null })
 
+      const user = await UsersCollection.findOne({ email })
+      if (!user) return res.status(404).json({ role: null })
+
+      res.json({ role: user.role })
+    })
 
     app.post('/api/users', async (req, res) => {
       try {
@@ -183,7 +181,31 @@ async function run() {
 
 
 
+    // GET /api/users/profile?email=example@example.com
+    app.get('/api/users/profile', async (req, res) => {
+      try {
+        const email = req.query.email;
 
+        if (!email) {
+          return res.status(400).json({ message: 'Email query parameter is required' });
+        }
+
+        const user = await UsersCollection.findOne({ email });
+
+        if (!user) {
+          return res.status(404).json({ message: 'User not found' });
+        }
+
+        // Optionally exclude sensitive data here, e.g., password, tokens, etc.
+        // For example:
+        // delete user.password;
+
+        res.status(200).json(user);
+      } catch (error) {
+        console.error('Error fetching user profile:', error);
+        res.status(500).json({ message: 'Internal Server Error' });
+      }
+    });
 
 
 
