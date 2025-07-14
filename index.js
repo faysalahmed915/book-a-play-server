@@ -167,6 +167,7 @@ async function run() {
 
         if (result.modifiedCount > 0) {
           res.status(200).json({
+            success: true,
             message: `Role updated to ${newRole}`,
             timestamp_field: timestampField,
             time_set: updateDoc[timestampField] || null,
@@ -240,7 +241,7 @@ async function run() {
         // ) {
         //   return res.status(400).json({ message: 'Missing required court fields' });
         // }
-console.log(court);
+        console.log(court);
         // Insert into MongoDB
         const result = await CourtCollection.insertOne(court);
 
@@ -268,9 +269,71 @@ console.log(court);
 
 
 
+    // ✅ GET Bookings by courtId and date
+    app.get('/api/bookings', async (req, res) => {
+      try {
+        const { courtId, date } = req.query;
+
+        if (!courtId || !date) {
+          return res.status(400).json({ message: 'courtId and date are required' });
+        }
+
+        const bookings = await BookingCollection.find({
+          courtId: courtId,
+          date: date,
+        }).toArray();
+
+        res.status(200).json(bookings);
+      } catch (err) {
+        console.error("Get bookings error:", err);
+        res.status(500).json({ message: 'Internal Server Error' });
+      }
+    });
+
+
+
+    // ✅ POST New Booking
+    app.post('/api/bookings', async (req, res) => {
+      try {
+        const booking = req.body;
+
+        if (
+          !booking.userEmail ||
+          !booking.courtId ||
+          !booking.date ||
+          !booking.slots ||
+          booking.slots.length === 0
+        ) {
+          return res.status(400).json({ message: 'Missing booking fields' });
+        }
+
+        booking.status = 'pending';
+        booking.createdAt = new Date().toISOString();
+
+        const result = await BookingCollection.insertOne(booking);
+
+        if (result.insertedId) {
+          res.status(201).json({ message: 'Booking request submitted', id: result.insertedId });
+        } else {
+          res.status(500).json({ message: 'Booking request failed' });
+        }
+      } catch (err) {
+        console.error("Booking error:", err);
+        res.status(500).json({ message: 'Internal Server Error' });
+      }
+    });
+
+
+
+
+
+
+
+
+
     // ✅ Optional: Confirm DB connection
-    await client.db("admin").command({ ping: 1 });
-    console.log("Pinged your deployment. You successfully connected to MongoDB!");
+    // await client.db("admin").command({ ping: 1 });
+    // console.log("Pinged your deployment. You successfully connected to MongoDB!");
   } finally {
     // await client.close(); // keep commented if using persistent server
   }
