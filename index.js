@@ -272,23 +272,40 @@ async function run() {
     // ✅ GET Bookings by courtId and date
     app.get('/api/bookings', async (req, res) => {
       try {
-        const { courtId, date } = req.query;
+        // 🟡 Extract all possible filters from query string
+        const { courtId, date, email, status } = req.query;
 
-        if (!courtId || !date) {
-          return res.status(400).json({ message: 'courtId and date are required' });
+        // ✅ Build the query object dynamically
+        const query = {};
+
+        // 🔹 Only add filters if values exist
+        if (courtId) {
+          query.courtId = courtId;
         }
 
-        const bookings = await BookingCollection.find({
-          courtId: courtId,
-          date: date,
-        }).toArray();
+        if (date) {
+          query.date = date;
+        }
 
+        if (email) {
+          query.userEmail = email; // or use RegExp for case-insensitive
+        }
+
+        if (status) {
+          query.status = status;
+        }
+
+        // 🔍 Fetch data using the dynamically built query
+        const bookings = await BookingCollection.find(query).toArray();
+
+        // ✅ Return the filtered bookings
         res.status(200).json(bookings);
       } catch (err) {
         console.error("Get bookings error:", err);
         res.status(500).json({ message: 'Internal Server Error' });
       }
     });
+
 
 
 
@@ -307,9 +324,32 @@ async function run() {
           return res.status(400).json({ message: 'Missing booking fields' });
         }
 
+        // default booking status and timestamp
         booking.status = 'pending';
         booking.createdAt = new Date().toISOString();
 
+        
+
+        // 🟡 STEP 1: Check if the user exists and has role "user"
+        const user = await UsersCollection.findOne({ email: booking.userEmail });
+
+        if (user && user.role === 'user') {
+          // 🟢 STEP 2: Promote user to "member" and set member_at timestamp
+          await UsersCollection.updateOne(
+            { email: booking.userEmail },
+            {
+              $set: {
+                role: 'member',
+                member_at: new Date().toISOString(),
+              }
+            }
+          );
+
+          console.log(`User ${booking.userEmail} promoted to 'member'`);
+        }
+
+
+        // ✅ STEP 3: Insert the booking
         const result = await BookingCollection.insertOne(booking);
 
         if (result.insertedId) {
@@ -322,6 +362,55 @@ async function run() {
         res.status(500).json({ message: 'Internal Server Error' });
       }
     });
+
+
+
+    // ✅ PATCH Booking
+    app.patch('/api/bookings/:id', async (req, res) => {
+      try {
+        const { id } = req.params;
+        const { status } = req.body;
+
+        if (!['approved', 'rejected'].includes(status)) {
+          return res.status(400).json({ message: 'Invalid status' });
+        }
+
+        const result = await BookingCollection.updateOne(
+          { _id: new ObjectId(id) },
+          { $set: { status } }
+        );
+
+        if (result.modifiedCount === 1) {
+          res.status(200).json({ message: `Booking ${status}` });
+        } else {
+          res.status(404).json({ message: 'Booking not found' });
+        }
+      } catch (err) {
+        console.error("Update status error:", err);
+        res.status(500).json({ message: 'Internal Server Error' });
+      }
+    });
+
+
+
+
+    // ✅ DELETE Booking
+    app.delete('/api/bookings/:id', async (req, res) => {
+      try {
+        const id = req.params.id;
+        const result = await BookingCollection.deleteOne({ _id: new ObjectId(id) });
+
+        if (result.deletedCount === 1) {
+          res.status(200).json({ message: 'Booking cancelled' });
+        } else {
+          res.status(404).json({ message: 'Booking not found' });
+        }
+      } catch (err) {
+        console.error("Delete booking error:", err);
+        res.status(500).json({ message: 'Internal Server Error' });
+      }
+    });
+
 
 
 
