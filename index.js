@@ -3,6 +3,10 @@ const app = express();
 const cors = require('cors');
 require('dotenv').config();
 const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
+
+const Stripe = require("stripe");
+const stripe = Stripe(process.env.STRIPE_SECRET_KEY);
+
 const port = process.env.PORT || 3000
 
 const admin = require("firebase-admin");
@@ -38,6 +42,7 @@ async function run() {
     const UsersCollection = client.db('BookaPlayDB').collection('users');
     const CourtCollection = client.db('BookaPlayDB').collection('courts');
     const BookingCollection = client.db('BookaPlayDB').collection('bookings');
+    const PaymentCollection = client.db('BookaPlayDB').collection('payments');
 
 
 
@@ -265,155 +270,130 @@ async function run() {
 
 
 
-
-
-
-
-    // ✅ GET Bookings by courtId and date
+    // -------------------------------
+    // BOOKINGS
+    // -------------------------------
     app.get('/api/bookings', async (req, res) => {
-      try {
-        // 🟡 Extract all possible filters from query string
-        const { courtId, date, email, status } = req.query;
+      const { courtId, date, email, status } = req.query;
+      const query = {};
+      if (courtId) query.courtId = courtId;
+      if (date) query.date = date;
+      if (email) query.userEmail = email;
+      if (status) query.status = status;
 
-        // ✅ Build the query object dynamically
-        const query = {};
-
-        // 🔹 Only add filters if values exist
-        if (courtId) {
-          query.courtId = courtId;
-        }
-
-        if (date) {
-          query.date = date;
-        }
-
-        if (email) {
-          query.userEmail = email; // or use RegExp for case-insensitive
-        }
-
-        if (status) {
-          query.status = status;
-        }
-
-        // 🔍 Fetch data using the dynamically built query
-        const bookings = await BookingCollection.find(query).toArray();
-
-        // ✅ Return the filtered bookings
-        res.status(200).json(bookings);
-      } catch (err) {
-        console.error("Get bookings error:", err);
-        res.status(500).json({ message: 'Internal Server Error' });
-      }
+      const bookings = await BookingCollection.find(query).toArray();
+      res.json(bookings);
     });
 
+    app.get('/api/bookings/:id', async (req, res) => {
+      const booking = await BookingCollection.findOne({ _id: new ObjectId(req.params.id) });
+      if (!booking) return res.status(404).json({ message: "Booking not found" });
+      res.json(booking);
+    });
 
-
-
-    // ✅ POST New Booking
     app.post('/api/bookings', async (req, res) => {
-      try {
-        const booking = req.body;
+      const booking = req.body;
+      if (!booking.userEmail || !booking.courtId || !booking.date || !booking.slots?.length)
+        return res.status(400).json({ message: "Missing fields" });
 
-        if (
-          !booking.userEmail ||
-          !booking.courtId ||
-          !booking.date ||
-          !booking.slots ||
-          booking.slots.length === 0
-        ) {
-          return res.status(400).json({ message: 'Missing booking fields' });
-        }
+      booking.status = "pending";
+      booking.createdAt = new Date().toISOString();
 
-        // default booking status and timestamp
-        booking.status = 'pending';
-        booking.createdAt = new Date().toISOString();
-
-        
-
-        // 🟡 STEP 1: Check if the user exists and has role "user"
-        const user = await UsersCollection.findOne({ email: booking.userEmail });
-
-        if (user && user.role === 'user') {
-          // 🟢 STEP 2: Promote user to "member" and set member_at timestamp
-          await UsersCollection.updateOne(
-            { email: booking.userEmail },
-            {
-              $set: {
-                role: 'member',
-                member_at: new Date().toISOString(),
-              }
-            }
-          );
-
-          console.log(`User ${booking.userEmail} promoted to 'member'`);
-        }
-
-
-        // ✅ STEP 3: Insert the booking
-        const result = await BookingCollection.insertOne(booking);
-
-        if (result.insertedId) {
-          res.status(201).json({ message: 'Booking request submitted', id: result.insertedId });
-        } else {
-          res.status(500).json({ message: 'Booking request failed' });
-        }
-      } catch (err) {
-        console.error("Booking error:", err);
-        res.status(500).json({ message: 'Internal Server Error' });
-      }
-    });
-
-
-
-    // ✅ PATCH Booking
-    app.patch('/api/bookings/:id', async (req, res) => {
-      try {
-        const { id } = req.params;
-        const { status } = req.body;
-
-        if (!['approved', 'rejected'].includes(status)) {
-          return res.status(400).json({ message: 'Invalid status' });
-        }
-
-        const result = await BookingCollection.updateOne(
-          { _id: new ObjectId(id) },
-          { $set: { status } }
+      const user = await UsersCollection.findOne({ email: booking.userEmail });
+      if (user?.role === "user") {
+        await UsersCollection.updateOne(
+          { email: booking.userEmail },
+          { $set: { role: "member", member_at: new Date().toISOString() } }
         );
-
-        if (result.modifiedCount === 1) {
-          res.status(200).json({ message: `Booking ${status}` });
-        } else {
-          res.status(404).json({ message: 'Booking not found' });
-        }
-      } catch (err) {
-        console.error("Update status error:", err);
-        res.status(500).json({ message: 'Internal Server Error' });
       }
+
+      const result = await BookingCollection.insertOne(booking);
+      res.status(201).json({ message: "Booking added", id: result.insertedId });
     });
 
+    app.patch('/api/bookings/:id', async (req, res) => {
+      const { status } = req.body;
+      if (!["approved", "rejected"].includes(status))
+        return res.status(400).json({ message: "Invalid status" });
 
+      const result = await BookingCollection.updateOne(
+        { _id: new ObjectId(req.params.id) },
+        { $set: { status } }
+      );
 
+      res.json({ message: `Booking ${status}`, modified: result.modifiedCount });
+    });
 
-    // ✅ DELETE Booking
     app.delete('/api/bookings/:id', async (req, res) => {
-      try {
-        const id = req.params.id;
-        const result = await BookingCollection.deleteOne({ _id: new ObjectId(id) });
-
-        if (result.deletedCount === 1) {
-          res.status(200).json({ message: 'Booking cancelled' });
-        } else {
-          res.status(404).json({ message: 'Booking not found' });
-        }
-      } catch (err) {
-        console.error("Delete booking error:", err);
-        res.status(500).json({ message: 'Internal Server Error' });
-      }
+      const result = await BookingCollection.deleteOne({ _id: new ObjectId(req.params.id) });
+      res.json({ message: "Booking deleted", deleted: result.deletedCount });
     });
 
 
+    // ✅ Get confirmed bookings
+    // app.get("/api/bookings/confirmed", async (req, res) => {
+    //   try {
+    //     const bookings = await client
+    //       .db("BookaPlayDB")
+    //       .collection("bookings")
+    //       .find({ status: "confirmed" })
+    //       .sort({ createdAt: -1 }) // optional: newest first
+    //       .toArray();
+    //     res.send(bookings);
+    //   } catch (err) {
+    //     console.error("Error fetching confirmed bookings", err);
+    //     res.status(500).send({ message: "Internal Server Error" });
+    //   }
+    // });
 
 
+
+
+    // -------------------------------
+    // PAYMENTS
+    // -------------------------------
+
+    // 🟨 THIS WAS PROBABLY NOT CALLED PROPERLY FROM FRONTEND
+    // ✅ CORRECT PATH: POST /api/payment/create-payment-intent
+    app.post("/api/payment/create-payment-intent", async (req, res) => {
+      const { price } = req.body;
+
+      try {
+        const paymentIntent = await stripe.paymentIntents.create({
+          amount: price * 100,
+          currency: "usd",
+          payment_method_types: ["card"]
+        });
+
+        res.send({ clientSecret: paymentIntent.client_secret });
+      } catch (error) {
+        console.error("Stripe error:", error);
+        res.status(500).send({ error: error.message });
+      }
+    });
+
+    // ✅ RECORD PAYMENT INFO
+    app.post('/api/payments', async (req, res) => {
+      const { bookingId, transactionId, email, amount } = req.body;
+      if (!bookingId || !transactionId || !email || !amount)
+        return res.status(400).json({ message: "Missing payment info" });
+
+      const payment = {
+        bookingId: new ObjectId(bookingId),
+        transactionId,
+        email,
+        amount,
+        paidAt: new Date().toISOString(),
+      };
+
+      const result = await PaymentCollection.insertOne(payment);
+      await BookingCollection.updateOne(
+        { _id: new ObjectId(bookingId) },
+        { $set: { status: "confirmed", transactionId } }
+      );
+
+      res.status(201).json({ message: "Payment recorded", id: result.insertedId });
+    });
 
 
 
