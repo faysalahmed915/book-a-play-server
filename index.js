@@ -15,9 +15,11 @@ const serviceAccount = require('./firebase-admin-service-key.json');
 app.use(express.json())
 app.use(cors())
 
+// ✅ Added fallback in case env vars are missing
+const dbUser = process.env.DB_USER || "defaultUser";
+const dbPass = process.env.DB_PASS || "defaultPass";
 
-
-const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.cvrlul4.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
+const uri = `mongodb+srv://${dbUser}:${dbPass}@cluster0.cvrlul4.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
 
 // Create a MongoClient with a MongoClientOptions object to set the Stable API version
 const client = new MongoClient(uri, {
@@ -46,7 +48,7 @@ async function run() {
 
 
 
-
+    // -------- USERS --------
     // ✅ GET /api/users
     app.get('/api/users', async (req, res) => {
       try {
@@ -217,7 +219,7 @@ async function run() {
 
 
 
-
+    // -------- COURTS --------
     // GET /api/courts
     app.get('/api/courts', async (req, res) => {
       try {
@@ -354,6 +356,22 @@ async function run() {
     // -------------------------------
 
     // 🟨 THIS WAS PROBABLY NOT CALLED PROPERLY FROM FRONTEND
+
+
+    app.get('/api/payments', async (req, res) => {
+      try {
+        const { email } = req.query;
+        const filter = email ? { email } : {};
+        const payments = await PaymentCollection.find(filter).sort({ paidAt: -1 }).toArray();
+        res.send(payments);
+      } catch (error) {
+        console.error("Error fetching payments:", error);
+        res.status(500).json({ message: "Internal Server Error" });
+      }
+    });
+
+
+
     // ✅ CORRECT PATH: POST /api/payment/create-payment-intent
     app.post("/api/payment/create-payment-intent", async (req, res) => {
       const { price } = req.body;
@@ -385,7 +403,7 @@ async function run() {
         amount,
         paidAt: new Date().toISOString(),
       };
-
+      // PaymentsCollection
       const result = await PaymentCollection.insertOne(payment);
       await BookingCollection.updateOne(
         { _id: new ObjectId(bookingId) },
