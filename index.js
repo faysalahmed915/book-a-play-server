@@ -45,6 +45,8 @@ async function run() {
     const CourtCollection = client.db('BookaPlayDB').collection('courts');
     const BookingCollection = client.db('BookaPlayDB').collection('bookings');
     const PaymentCollection = client.db('BookaPlayDB').collection('payments');
+    const AnnouncementCollection = client.db('BookaPlayDB').collection('announcements');
+
 
 
 
@@ -415,6 +417,134 @@ async function run() {
 
 
 
+
+
+
+    // ------------------------------------------
+    // CREATE Announcement
+    // POST /api/announcements
+    // ------------------------------------------
+    app.post('/api/announcements', async (req, res) => {
+      try {
+        const { title, description } = req.body;
+
+        if (!title || !description) {
+          return res.status(400).json({ message: 'Title and description are required' });
+        }
+
+        const announcement = {
+          title,
+          description,
+          createdAt: new Date().toISOString()
+        };
+
+        const result = await AnnouncementCollection.insertOne(announcement);
+        res.status(201).json({
+          message: 'Announcement created successfully',
+          id: result.insertedId,
+        });
+      } catch (error) {
+        console.error('Error creating announcement:', error);
+        res.status(500).json({ message: 'Internal Server Error' });
+      }
+    });
+
+
+    // ------------------------------------------
+    // GET all Announcements
+    // GET /api/announcements
+    // ------------------------------------------
+    app.get('/api/announcements', async (req, res) => {
+      try {
+        const announcements = await AnnouncementCollection
+          .find()
+          .sort({ createdAt: -1 }) // Show latest first
+          .toArray();
+
+        res.status(200).json(announcements);
+      } catch (error) {
+        console.error('Error fetching announcements:', error);
+        res.status(500).json({ message: 'Internal Server Error' });
+      }
+    });
+
+
+    // ------------------------------------------
+    // GET Single Announcement
+    // GET /api/announcements/:id
+    // ------------------------------------------
+    app.get('/api/announcements/:id', async (req, res) => {
+      try {
+        const id = req.params.id;
+
+        const announcement = await AnnouncementCollection.findOne({ _id: new ObjectId(id) });
+
+        if (!announcement) {
+          return res.status(404).json({ message: 'Announcement not found' });
+        }
+
+        res.status(200).json(announcement);
+      } catch (error) {
+        console.error('Error getting announcement:', error);
+        res.status(500).json({ message: 'Internal Server Error' });
+      }
+    });
+
+
+    // ------------------------------------------
+    // UPDATE Announcement
+    // PATCH /api/announcements/:id
+    // ------------------------------------------
+    app.patch('/api/announcements/:id', async (req, res) => {
+      try {
+        const id = req.params.id;
+        const { title, description } = req.body;
+
+        const updateDoc = {
+          $set: {
+            title,
+            description,
+            updatedAt: new Date().toISOString(),
+          },
+        };
+
+        const result = await AnnouncementCollection.updateOne(
+          { _id: new ObjectId(id) },
+          updateDoc
+        );
+
+        if (result.matchedCount === 0) {
+          return res.status(404).json({ message: 'Announcement not found' });
+        }
+
+        res.status(200).json({ message: 'Announcement updated successfully' });
+      } catch (error) {
+        console.error('Error updating announcement:', error);
+        res.status(500).json({ message: 'Internal Server Error' });
+      }
+    });
+
+
+    // ------------------------------------------
+    // DELETE Announcement
+    // DELETE /api/announcements/:id
+    // ------------------------------------------
+    app.delete('/api/announcements/:id', async (req, res) => {
+      try {
+        const id = req.params.id;
+
+        const result = await AnnouncementCollection.deleteOne({ _id: new ObjectId(id) });
+
+        if (result.deletedCount === 0) {
+          return res.status(404).json({ message: 'Announcement not found' });
+        }
+
+        res.status(200).json({ message: 'Announcement deleted successfully' });
+      } catch (error) {
+        console.error('Error deleting announcement:', error);
+        res.status(500).json({ message: 'Internal Server Error' });
+      }
+    });
 
 
 
