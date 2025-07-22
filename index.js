@@ -46,6 +46,7 @@ async function run() {
     const BookingCollection = client.db('BookaPlayDB').collection('bookings');
     const PaymentCollection = client.db('BookaPlayDB').collection('payments');
     const AnnouncementCollection = client.db('BookaPlayDB').collection('announcements');
+    const CouponCollection = client.db('BookaPlayDB').collection('coupons');
 
 
 
@@ -545,6 +546,77 @@ async function run() {
         res.status(500).json({ message: 'Internal Server Error' });
       }
     });
+
+
+
+
+
+
+    // -------------------------------
+    // COUPONS
+    // -------------------------------
+
+    // CREATE Coupon
+    // app.post('/api/coupons', verifyJWT, verifyAdmin, async (req, res) => {
+    // ✅ Create Coupon
+    app.post('/api/coupons', async (req, res) => {
+      const { code, discount, expiresAt } = req.body;
+      if (!code || !discount)
+        return res.status(400).send({ message: 'Code & discount required' });
+
+      const existing = await CouponCollection.findOne({ code });
+      if (existing)
+        return res.status(409).send({ message: 'Coupon already exists' });
+
+      const result = await CouponCollection.insertOne({
+        code,
+        discount,
+        createdAt: new Date(),
+        expiresAt: expiresAt ? new Date(expiresAt) : null,
+      });
+      res.send(result);
+    });
+
+    // ✅ Get All Coupons
+    app.get('/api/coupons', async (req, res) => {
+      const coupons = await CouponCollection.find().toArray();
+      res.send(coupons);
+    });
+
+    // ✅ Get a Coupon by Code
+    app.get('/api/coupons/:code', async (req, res) => {
+      const { code } = req.params;
+      const coupon = await CouponCollection.findOne({ code });
+      if (!coupon)
+        return res.status(404).send({ message: 'Invalid coupon code' });
+      res.send(coupon);
+    });
+
+    // ✅ Update Coupon (without middleware for now)
+    app.patch('/api/coupons/:id', async (req, res) => {
+      const { id } = req.params;
+      const { code, discount, expiresAt } = req.body;
+
+      const result = await CouponCollection.updateOne(
+        { _id: new ObjectId(id) },
+        {
+          $set: {
+            code,
+            discount,
+            expiresAt: expiresAt ? new Date(expiresAt) : null,
+          },
+        }
+      );
+      res.send(result);
+    });
+
+    // ✅ Delete Coupon (without middleware for now)
+    app.delete('/api/coupons/:id', async (req, res) => {
+      const result = await CouponCollection.deleteOne({ _id: new ObjectId(req.params.id) });
+      res.send(result);
+    });
+
+
 
 
 
