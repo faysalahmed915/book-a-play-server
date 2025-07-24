@@ -36,6 +36,30 @@ admin.initializeApp({
 
 
 
+// Middleware to verify Firebase ID token from Authorization header
+const verifyToken = async (req, res, next) => {
+  const authHeader = req.headers.authorization;
+
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    return res.status(401).json({ message: "Unauthorized: No token provided" });
+  }
+
+  const idToken = authHeader.split(" ")[1];
+
+  try {
+    const decodedToken = await admin.auth().verifyIdToken(idToken);
+    req.user = decodedToken; // You can access user info later via req.user
+    next();
+  } catch (error) {
+    console.error("Token verification failed:", error);
+    return res.status(401).json({ message: "Unauthorized: Invalid token" });
+  }
+};
+
+
+
+
+
 
 
 
@@ -53,7 +77,7 @@ async function run() {
 
     // -------- USERS --------
     // ✅ GET /api/users
-    app.get('/api/users', async (req, res) => {
+    app.get('/api/users', verifyToken, async (req, res) => {
       try {
         const users = await UsersCollection.find().toArray();
         res.status(200).json(users);
