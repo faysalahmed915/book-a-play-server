@@ -58,6 +58,39 @@ const verifyToken = async (req, res, next) => {
 
 
 
+// Middleware to verify if user is admin
+const verifyAdmin = async (req, res, next) => {
+  try {
+    // Ensure verifyToken ran before this and set req.user
+    const userEmail = req.user.email;
+    if (!userEmail) {
+      return res.status(403).json({ message: "Forbidden: No user email found" });
+    }
+
+    // Fetch user info from DB
+    const user = await UsersCollection.findOne({ email: userEmail });
+    if (!user) {
+      return res.status(403).json({ message: "Forbidden: User not found" });
+    }
+
+    // Check if role is admin
+    if (user.role !== "admin") {
+      return res.status(403).json({ message: "Forbidden: Admins only" });
+    }
+
+    // User is admin, proceed
+    next();
+  } catch (error) {
+    console.error("Admin verification error:", error);
+    res.status(500).json({ message: "Server error" });
+  }
+};
+
+
+
+let UsersCollection;
+
+// CourtCollection, BookingCollection, PaymentCollection, AnnouncementCollection, CouponCollection;
 
 
 
@@ -65,7 +98,8 @@ const verifyToken = async (req, res, next) => {
 
 async function run() {
   try {
-    const UsersCollection = client.db('BookaPlayDB').collection('users');
+    UsersCollection = client.db('BookaPlayDB').collection('users');
+    
     const CourtCollection = client.db('BookaPlayDB').collection('courts');
     const BookingCollection = client.db('BookaPlayDB').collection('bookings');
     const PaymentCollection = client.db('BookaPlayDB').collection('payments');
@@ -77,18 +111,18 @@ async function run() {
 
     // -------- USERS --------
     // ✅ GET /api/users
-    app.get('/api/users', verifyToken, async (req, res) => {
+    app.get('/api/users', verifyToken, verifyAdmin, async (req, res) => {
       try {
         const users = await UsersCollection.find().toArray();
         res.status(200).json(users);
       } catch (error) {
-        console.error("Error fetching users:", error);
+        console.error("Error fetching users:", error.message || error);
         res.status(500).json({ message: "Server error" });
       }
     });
 
     // GET /api/users/role?email=user@example.com
-    app.get('/api/users/role', async (req, res) => {
+    app.get('/api/users/role', verifyToken, async (req, res) => {
       const email = req.query.email
       if (!email) return res.status(400).json({ role: null })
 
@@ -160,7 +194,7 @@ async function run() {
 
 
     // PATCH /api/users/:id/role/:role
-    app.patch('/api/users/:id/role/:role', async (req, res) => {
+    app.patch('/api/users/:id/role/:role', verifyToken, verifyAdmin, async (req, res) => {
       try {
         const userId = req.params.id;
         const newRole = req.params.role;
@@ -219,7 +253,7 @@ async function run() {
 
 
     // GET /api/users/profile?email=example@example.com
-    app.get('/api/users/profile', async (req, res) => {
+    app.get('/api/users/profile', verifyToken, async (req, res) => {
       try {
         const email = req.query.email;
 
