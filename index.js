@@ -88,7 +88,7 @@ const verifyAdmin = async (req, res, next) => {
 
 
 
-let UsersCollection;
+let UsersCollection, CouponCollection, BookingCollection, PaymentCollection, AnnouncementCollection;
 
 // CourtCollection, BookingCollection, PaymentCollection, AnnouncementCollection, CouponCollection;
 
@@ -99,12 +99,12 @@ let UsersCollection;
 async function run() {
   try {
     UsersCollection = client.db('BookaPlayDB').collection('users');
-    
-    const CourtCollection = client.db('BookaPlayDB').collection('courts');
-    const BookingCollection = client.db('BookaPlayDB').collection('bookings');
-    const PaymentCollection = client.db('BookaPlayDB').collection('payments');
-    const AnnouncementCollection = client.db('BookaPlayDB').collection('announcements');
-    const CouponCollection = client.db('BookaPlayDB').collection('coupons');
+
+    CourtCollection = client.db('BookaPlayDB').collection('courts');
+    BookingCollection = client.db('BookaPlayDB').collection('bookings');
+    PaymentCollection = client.db('BookaPlayDB').collection('payments');
+    AnnouncementCollection = client.db('BookaPlayDB').collection('announcements');
+    CouponCollection = client.db('BookaPlayDB').collection('coupons');
 
 
 
@@ -642,13 +642,35 @@ async function run() {
     });
 
     // ✅ Get a Coupon by Code
-    app.get('/api/coupons/:code', async (req, res) => {
-      const { code } = req.params;
-      const coupon = await CouponCollection.findOne({ code });
-      if (!coupon)
-        return res.status(404).send({ message: 'Invalid coupon code' });
-      res.send(coupon);
+    // GET /api/coupons/:code
+    app.get("/api/coupons/:code", async (req, res) => {
+      try {
+        const { code } = req.params;
+        if (!CouponCollection) return res.status(500).json({ error: "DB not ready" });
+
+        const coupon = await CouponCollection.findOne({ code: code.toLowerCase() });
+        if (!coupon) return res.status(404).json({ error: "Invalid coupon" });
+
+        const now = new Date();
+        const expiry = new Date(coupon.expiresAt);
+        if (expiry < now) return res.status(400).json({ error: "Coupon expired" });
+
+        res.json({
+          code: coupon.code,
+          discount: coupon.discount,
+          expiresAt: coupon.expiresAt,
+        });
+      } catch (err) {
+        console.error("Coupon validation error:", err);
+        res.status(500).json({ error: "Server error validating coupon" });
+      }
     });
+
+
+
+
+
+
 
     // ✅ Update Coupon (without middleware for now)
     app.patch('/api/coupons/:id', async (req, res) => {
