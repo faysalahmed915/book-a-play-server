@@ -453,7 +453,7 @@ async function run() {
 
     // ✅ RECORD PAYMENT INFO
     app.post('/api/payments', async (req, res) => {
-      const { bookingId, transactionId, email, amount } = req.body;
+      const { bookingId, transactionId, email, amount, discountedAmount } = req.body;
       if (!bookingId || !transactionId || !email || !amount)
         return res.status(400).json({ message: "Missing payment info" });
 
@@ -462,6 +462,7 @@ async function run() {
         transactionId,
         email,
         amount,
+        discountedAmount,
         paidAt: new Date().toISOString(),
       };
       // PaymentsCollection
