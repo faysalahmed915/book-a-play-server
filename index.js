@@ -192,6 +192,40 @@ async function run() {
     });
 
 
+// PATCH /api/users/:id
+app.patch('/api/users/:id', verifyToken, async (req, res) => {
+  try {
+    const userId = req.params.id;
+    const { name, phone, address, photo } = req.body;
+
+    const user = await UsersCollection.findOne({ _id: new ObjectId(userId) });
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    const updateDoc = {};
+    if (name !== undefined) updateDoc.name = name;
+    if (phone !== undefined) updateDoc.phone = phone;
+    if (address !== undefined) updateDoc.address = address;
+    if (photo !== undefined) updateDoc.photo = photo;
+
+    const result = await UsersCollection.updateOne(
+      { _id: new ObjectId(userId) },
+      { $set: updateDoc }
+    );
+
+    if (result.modifiedCount > 0) {
+      res.status(200).json({ success: true, message: "Profile updated successfully", updatedFields: updateDoc });
+    } else {
+      res.status(200).json({ success: false, message: "No changes were made" });
+    }
+  } catch (error) {
+    console.error("Error updating profile:", error);
+    res.status(500).json({ message: "Internal Server Error" });
+  }
+});
+
+
 
     // PATCH /api/users/:id/role/:role
     app.patch('/api/users/:id/role/:role', verifyToken, verifyAdmin, async (req, res) => {
